@@ -387,23 +387,3 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-
-  update_release_version:
-    name: Update repository release version
-    needs: [prepare_release, publish_crate, create_release, build_release, docker_push]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Store released version in repository variable
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_VERSION: ${{ needs.prepare_release.outputs.version }}
-          CURRENT_RELEASE_VERSION: ${{ vars.RELEASE_VERSION }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [[ -z "$CURRENT_RELEASE_VERSION" ]] ||
-            [[ "$(printf '%s\n' "$CURRENT_RELEASE_VERSION" "$RELEASE_VERSION" | sort -V | tail -n 1)" == "$RELEASE_VERSION" ]]; then
-            gh variable set RELEASE_VERSION \
-              --repo "$GITHUB_REPOSITORY" \
-              --body "$RELEASE_VERSION"
-          fi

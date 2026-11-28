@@ -239,7 +239,8 @@ jobs:
           VERSION: ${{ needs.prepare_release.outputs.version }}
         run: |
           set -euo pipefail
-          sed -i "0,/^version = .*/s//version = \"${VERSION}\"/" Cargo.toml
+          sed -i.bak "s/^version = .*/version = \"${VERSION}\"/" Cargo.toml
+          rm -f Cargo.toml.bak
           cargo check
           cargo publish --locked --allow-dirty
 
@@ -305,8 +306,11 @@ jobs:
         env:
           VERSION: ${{ needs.prepare_release.outputs.version }}
         run: |
-          sed -i "0,/^version = .*/s//version = \"${VERSION}\"/" Cargo.toml
+          set -euo pipefail
+          sed -i.bak "s/^version = .*/version = \"${VERSION}\"/" Cargo.toml
+          rm -f Cargo.toml.bak
           cargo check
+          cargo publish --locked --allow-dirty
 
       - name: Build tunone binary
         shell: bash

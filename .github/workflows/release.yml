@@ -242,7 +242,6 @@ jobs:
           sed -i.bak "s/^version = .*/version = \"${VERSION}\"/" Cargo.toml
           rm -f Cargo.toml.bak
           cargo check
-          cargo publish --locked --allow-dirty
 
   build_release:
     name: Build ${{ matrix.build }}
@@ -310,7 +309,6 @@ jobs:
           sed -i.bak "s/^version = .*/version = \"${VERSION}\"/" Cargo.toml
           rm -f Cargo.toml.bak
           cargo check
-          cargo publish --locked --allow-dirty
 
       - name: Build tunone binary
         shell: bash

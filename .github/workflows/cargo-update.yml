@@ -23,6 +23,11 @@ jobs:
       - name: Run cargo update
         run: cargo update
 
+      - name: Verify build and tests
+        run: |
+          cargo check --all-targets
+          cargo test
+          
       - name: Create Pull Request
         id: cpr
         uses: peter-evans/create-pull-request@v7

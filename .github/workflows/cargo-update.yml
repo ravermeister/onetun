@@ -1,0 +1,45 @@
+name: Cargo Lock Update
+
+on:
+  schedule:
+    # Läuft jeden Montag um 05:00 Uhr UTC (nach Dependabot)
+    - cron: '0 5 * * 1'
+  workflow_dispatch: # Erlaubt manuelles Starten unter "Actions"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  cargo-update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run cargo update
+        run: cargo update
+
+      - name: Verify build and tests
+        run: |
+          cargo check --all-targets
+          cargo test
+          
+      - name: Create Pull Request
+        id: cpr
+        uses: peter-evans/create-pull-request@v7
+        with:
+          commit-message: "chore(deps): run cargo update"
+          title: "chore(deps): update Cargo.lock"
+          body: "Automatisiertes Update aller direkten und transitiven Abhängigkeiten via `cargo update`."
+          branch: "chore/cargo-update"
+          delete-branch: true
+
+      - name: Enable auto-merge
+        if: steps.cpr.outputs.pull-request-operation == 'created' || steps.cpr.outputs.pull-request-operation == 'updated'
+        run: gh pr merge --auto --squash "${{ steps.cpr.outputs.pull-request-number }}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

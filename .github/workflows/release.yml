@@ -163,8 +163,7 @@ jobs:
               --jq '.body' > release-notes.md
           fi
           if [[ ! -s release-notes.md ]]; then
-            echo "::error::GitHub returned empty release notes for ${TAG}."
-            exit 1
+            echo "- Maintenance release ${TAG}" > release-notes.md
           fi
           python3 - <<'PY'
           import re

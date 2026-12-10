@@ -241,6 +241,10 @@ jobs:
           sed -i.bak "s/^version = .*/version = \"${VERSION}\"/" Cargo.toml
           rm -f Cargo.toml.bak
           cargo check
+      - name: Publish crate
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO }}
+        run: cargo publish --allow-dirty
 
   build_release:
     name: Build ${{ matrix.build }}

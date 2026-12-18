@@ -5,6 +5,19 @@ on:
   pull_request:
     types: [closed]
     branches: [main, fork/main]
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build, such as v0.3.35
+        required: true
+        type: string
+      publish_crate:
+        description: Publish the crate to crates.io
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   actions: write
@@ -36,7 +49,7 @@ jobs:
       - name: Checkout merged sources
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.ref }}
           fetch-depth: 0
 
       - name: Calculate version and create tag
@@ -46,32 +59,48 @@ jobs:
           CURRENT_RELEASE_VERSION: ${{ vars.RELEASE_VERSION }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
           MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           git fetch --force --tags origin
 
-          existing_tag=""
-          while IFS= read -r candidate; do
-            if git cat-file -p "refs/tags/${candidate}" 2>/dev/null |
-              grep -Fxq "Release-PR: #${PR_NUMBER}"; then
-              existing_tag="$candidate"
-              break
+          if [[ -z "$PR_NUMBER" ]]; then
+            tag="$RELEASE_TAG"
+            if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Invalid release tag: ${tag}"
+              exit 1
             fi
-          done < <(git tag --list 'v[0-9]*' --sort=-version:refname)
-
-          if [[ -n "$existing_tag" ]]; then
-            tag="$existing_tag"
+            if ! git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+              echo "::error::Release tag ${tag} does not exist."
+              exit 1
+            fi
             version="${tag#v}"
             release_sha="$(git rev-list -n 1 "$tag")"
+            PR_NUMBER="$(git cat-file -p "refs/tags/${tag}" |
+              sed -n 's/^Release-PR: #\([0-9][0-9]*\)$/\1/p' | tail -n 1)"
           else
-            latest_tag="$(git tag --list 'v[0-9]*' --sort=-version:refname |
-              grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
-            manifest_version="$(sed -n '0,/^version = "\([0-9.]*\)"$/s//\1/p' Cargo.toml)"
+            existing_tag=""
+            while IFS= read -r candidate; do
+              if git cat-file -p "refs/tags/${candidate}" 2>/dev/null |
+                grep -Fxq "Release-PR: #${PR_NUMBER}"; then
+                existing_tag="$candidate"
+                break
+              fi
+            done < <(git tag --list 'v[0-9]*' --sort=-version:refname)
 
-            version="$(CURRENT_RELEASE_VERSION="$CURRENT_RELEASE_VERSION" LATEST_TAG_VERSION="${latest_tag#v}" MANIFEST_VERSION="$manifest_version" PR_TITLE="$PR_TITLE" PR_BODY="$PR_BODY" python3 - <<'PY'
+            if [[ -n "$existing_tag" ]]; then
+              tag="$existing_tag"
+              version="${tag#v}"
+              release_sha="$(git rev-list -n 1 "$tag")"
+            else
+              latest_tag="$(git tag --list 'v[0-9]*' --sort=-version:refname |
+                grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
+              manifest_version="$(sed -n '0,/^version = "\([0-9.]*\)"$/s//\1/p' Cargo.toml)"
+
+              version="$(CURRENT_RELEASE_VERSION="$CURRENT_RELEASE_VERSION" LATEST_TAG_VERSION="${latest_tag#v}" MANIFEST_VERSION="$manifest_version" PR_TITLE="$PR_TITLE" PR_BODY="$PR_BODY" python3 - <<'PY'
           import os
           import re
 
@@ -102,21 +131,22 @@ jobs:
 
           print(f"{major}.{minor}.{patch}")
           PY
-          )"
-            tag="v${version}"
-            release_sha="$MERGE_SHA"
+              )"
+              tag="v${version}"
+              release_sha="$MERGE_SHA"
 
-            if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
-              echo "::error::Tag ${tag} already exists for a different merged pull request."
-              exit 1
+              if git rev-parse -q --verify "refs/tags/${tag}" >/dev/null; then
+                echo "::error::Tag ${tag} already exists for a different merged pull request."
+                exit 1
+              fi
+
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git tag -a "$tag" "$release_sha" \
+                -m "Release ${tag}" \
+                -m "Release-PR: #${PR_NUMBER}"
+              git push origin "refs/tags/${tag}"
             fi
-
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git tag -a "$tag" "$release_sha" \
-              -m "Release ${tag}" \
-              -m "Release-PR: #${PR_NUMBER}"
-            git push origin "refs/tags/${tag}"
           fi
 
           previous_tag=""
@@ -201,16 +231,18 @@ jobs:
           PY
 
           marker="<!-- release-notes:${TAG} -->"
-          if ! gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
-            --paginate --jq '.[].body' | grep -Fq "$marker"; then
-            {
-              echo "$marker"
-              echo "### 🚀 Release notes for ${TAG}"
-              echo
-              cat release-notes.md
-            } > pull-request-notes.md
-            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
-              --body-file pull-request-notes.md
+          if [[ -n "$PR_NUMBER" ]]; then
+            if ! gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+              --paginate --jq '.[].body' | grep -Fq "$marker"; then
+              {
+                echo "$marker"
+                echo "### 🚀 Release notes for ${TAG}"
+                echo
+                cat release-notes.md
+              } > pull-request-notes.md
+              gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" \
+                --body-file pull-request-notes.md
+            fi
           fi
 
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -223,6 +255,7 @@ jobs:
 
   publish_crate:
     name: Publish crate
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_crate }}
     needs: prepare_release
     runs-on: ubuntu-latest
     steps:

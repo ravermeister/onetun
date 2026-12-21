@@ -93,6 +93,14 @@ to a real VPN peer, privileged network configuration, or production secrets.
   where that branch is used) triggers one release: GitHub-generated notes are
   posted on the pull request and included in the GitHub release; the crate,
   platform binaries, and Docker image are published.
+- The scheduled Cargo update workflow targets `fork/develop` nightly, and the
+  weekly promotion workflow merges `fork/develop` into `fork/main`. Both use
+  the `AUTOMATION_TOKEN` repository secret so their pull requests trigger CI
+  and release workflows. The token needs contents and pull-request write access;
+  repository auto-merge and the required branch rules must also be enabled.
+- The weekly promotion PR title reflects the highest SemVer impact from its
+  Conventional Commit history: breaking change, `feat`, then `fix`, otherwise
+  patch.
 - Display Conventional Commit types as Unicode icons in release notes (for
   example `feat` ✨, `fix` 🐛, and breaking changes 💥). Keep commit and PR
   titles in Conventional Commit format because they drive SemVer increments.

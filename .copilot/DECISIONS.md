@@ -7,6 +7,9 @@ Do not record full chat transcripts, secrets, or sensitive personal content.
 
 - Apply the repository's Copilot instructions and relevant specialist guidance
   to each task.
+- Analyze and plan every feature before implementation. If analysis reveals
+  ambiguity or new findings that require a decision, repeat the analysis and
+  update the plan after that decision, before implementing.
 - Preserve durable, reusable decisions for future tasks and update related
   Copilot instructions, agents, or skills when those decisions change.
 - Do not store full conversation transcripts; store only transferable decisions

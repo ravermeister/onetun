@@ -1,0 +1,113 @@
+name: Weekly Release
+
+on:
+  schedule:
+    - cron: '0 12 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  promote-develop:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout develop
+        uses: actions/checkout@v7
+        with:
+          ref: fork/develop
+          token: ${{ secrets.AUTOMATION_TOKEN }}
+          fetch-depth: 0
+
+      - name: Create and auto-merge release pull request
+        env:
+          GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN }}
+          BASE_BRANCH: fork/main
+          HEAD_BRANCH: fork/develop
+        run: |
+          set -euo pipefail
+
+          git fetch origin \
+            +refs/heads/${BASE_BRANCH}:refs/remotes/origin/${BASE_BRANCH} \
+            +refs/heads/${HEAD_BRANCH}:refs/remotes/origin/${HEAD_BRANCH}
+
+          base_ref="origin/${BASE_BRANCH}"
+          head_ref="origin/${HEAD_BRANCH}"
+          if git diff --quiet "$base_ref" "$head_ref"; then
+            echo "No changes to promote."
+            exit 0
+          fi
+
+          title="$(python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+
+          messages = subprocess.check_output(
+              [
+                  "git",
+                  "log",
+                  "--format=%B%x00",
+                  f"origin/{os.environ['BASE_BRANCH']}..origin/{os.environ['HEAD_BRANCH']}",
+              ],
+              text=True,
+          )
+          breaking = False
+          features = False
+          fixes = False
+          conventional = re.compile(r"^(?P<type>[a-zA-Z0-9-]+)(?:\([^)]*\))?(?P<breaking>!)?:")
+
+          for record in messages.split("\x00"):
+              record = record.strip()
+              if not record:
+                  continue
+              subject, _, body = record.partition("\n")
+              match = conventional.match(subject)
+              if match:
+                  breaking |= bool(match.group("breaking"))
+                  features |= match.group("type") == "feat"
+                  fixes |= match.group("type") == "fix"
+              breaking |= bool(re.search(r"(?im)^\s*BREAKING[ -]CHANGE:", body))
+
+          if breaking:
+              print("feat!: promote develop to main")
+          elif features:
+              print("feat(release): promote develop to main")
+          elif fixes:
+              print("fix(release): promote develop to main")
+          else:
+              print("chore(release): promote develop to main")
+          PY
+          )"
+          body="Automated weekly promotion of \`${HEAD_BRANCH}\` to \`${BASE_BRANCH}\`. The title reflects the highest Conventional Commit SemVer impact in the commits being promoted."
+
+          pr_number="$(gh pr list \
+            --base "$BASE_BRANCH" \
+            --head "$HEAD_BRANCH" \
+            --state open \
+            --json number \
+            --jq '.[0].number // empty')"
+
+          if [[ -z "$pr_number" ]]; then
+            gh pr create \
+              --base "$BASE_BRANCH" \
+              --head "$HEAD_BRANCH" \
+              --title "$title" \
+              --body "$body"
+            pr_number="$(gh pr list \
+              --base "$BASE_BRANCH" \
+              --head "$HEAD_BRANCH" \
+              --state open \
+              --json number \
+              --jq '.[0].number // empty')"
+          else
+            gh pr edit "$pr_number" --title "$title" --body "$body"
+          fi
+
+          if [[ -z "$pr_number" ]]; then
+            echo "::error::Failed to find the weekly release pull request."
+            exit 1
+          fi
+
+          gh pr merge --auto --merge "$pr_number"

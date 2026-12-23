@@ -16,7 +16,7 @@ on:
       publish_crate:
         description: Publish the crate to crates.io
         required: false
-        default: false
+        default: true
         type: boolean
 
 permissions:
@@ -288,7 +288,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        build: [linux-amd64, linux-arm64, linux-armv7, macos-aarch64, windows]
+        build: [linux-amd64, linux-arm64, linux-armv7, windows]
         include:
           - build: linux-amd64
             os: ubuntu-latest
@@ -305,11 +305,6 @@ jobs:
             rust: stable
             target: armv7-unknown-linux-musleabihf
             cross: true
-          - build: macos-aarch64
-            os: macos-latest
-            rust: stable
-            target: aarch64-apple-darwin
-            cross: false
           - build: windows
             os: windows-latest
             rust: stable
@@ -324,10 +319,6 @@ jobs:
       - name: Install packages (Ubuntu)
         if: matrix.os == 'ubuntu-latest'
         run: .github/ci/ubuntu-install-packages
-
-      - name: Install packages (macOS)
-        if: matrix.os == 'macos-latest'
-        run: .github/ci/macos-install-packages
 
       - name: Install Rust
         shell: bash
@@ -382,6 +373,49 @@ jobs:
           TAG: ${{ needs.prepare_release.outputs.tag }}
         shell: bash
         run: gh release upload "$TAG" "ci/assets/${ASSET}" --repo "$GITHUB_REPOSITORY" --clobber
+
+  build_macos_release:
+    name: Build macOS aarch64
+    needs: [prepare_release, create_release]
+    runs-on: macos-latest
+    steps:
+      - name: Checkout release sources
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare_release.outputs.release_sha }}
+
+      - name: Install packages
+        run: .github/ci/macos-install-packages
+
+      - name: Install Rust
+        run: |
+          rustup update stable
+          rustup default stable
+          rustup target add aarch64-apple-darwin
+
+      - name: Set release version
+        shell: bash
+        env:
+          VERSION: ${{ needs.prepare_release.outputs.version }}
+        run: |
+          set -euo pipefail
+          sed -i.bak "s/^version = .*/version = \"${VERSION}\"/" Cargo.toml
+          rm -f Cargo.toml.bak
+          cargo check
+
+      - name: Build tunone binary
+        run: cargo build --release --locked --target aarch64-apple-darwin
+
+      - name: Prepare tunone binary
+        run: |
+          mkdir -p ci/assets
+          cp target/aarch64-apple-darwin/release/tunone ci/assets/tunone-macos-aarch64
+
+      - name: Upload release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare_release.outputs.tag }}
+        run: gh release upload "$TAG" ci/assets/tunone-macos-aarch64 --repo "$GITHUB_REPOSITORY" --clobber
 
   docker_push:
     name: Build and push Docker image

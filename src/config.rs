@@ -515,8 +515,8 @@ impl PortForwardConfig {
         let protocols = if let Some(protocols) = protocols {
             let protocols: anyhow::Result<Vec<PortProtocol>> = protocols
                 .into_iter()
-		.map(str::parse::<PortProtocol>)
-		.collect();
+	        .map(str::parse::<PortProtocol>)
+	        .collect();
             protocols
         } else {
             Ok(vec![PortProtocol::Tcp])

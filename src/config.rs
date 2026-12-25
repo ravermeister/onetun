@@ -1,4 +1,3 @@
-use std::convert::TryFrom;
 use std::fmt::{Display, Formatter};
 use std::net::{IpAddr, SocketAddr, ToSocketAddrs};
 use std::sync::Arc;
@@ -515,7 +514,7 @@ impl PortForwardConfig {
         // Parse protocols
         let protocols = if let Some(protocols) = protocols {
             let protocols: anyhow::Result<Vec<PortProtocol>> =
-                protocols.into_iter().map(PortProtocol::try_from).collect();
+                protocols.into_iter().map(str::parse::<PortProtocol>).collect();
             protocols
         } else {
             Ok(vec![PortProtocol::Tcp])
@@ -558,10 +557,10 @@ pub enum PortProtocol {
     Udp,
 }
 
-impl TryFrom<&str> for PortProtocol {
-    type Error = anyhow::Error;
+impl std::str::FromStr for PortProtocol {
+    type Err = anyhow::Error;
 
-    fn try_from(value: &str) -> anyhow::Result<Self> {
+    fn from_str(value: &str) -> anyhow::Result<Self> {
         match value.to_uppercase().as_str() {
             "TCP" => Ok(Self::Tcp),
             "UDP" => Ok(Self::Udp),

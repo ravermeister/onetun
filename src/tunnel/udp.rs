@@ -253,6 +253,22 @@ impl UdpPortPool {
     }
 }
 
+#[derive(Debug, Default)]
+struct UdpPortPoolInner {
+    /// Remaining ports in the pool.
+    queue: VecDeque<u16>,
+    /// The port assigned by peer IP/port. This is used to look up an existing virtual port
+    /// for an incoming UDP datagram.
+    port_by_peer_addr: HashMap<SocketAddr, u16>,
+    /// The socket address assigned to a peer IP/port. This is used to send a UDP datagram to
+    /// the real peer address, given the virtual port.
+    peer_addr_by_port: HashMap<u16, SocketAddr>,
+    /// Keeps an ordered map of the most recently used virtual ports by a peer (client) IP.
+    peer_port_usage: HashMap<IpAddr, DoublePriorityQueue<u16, Instant>>,
+    /// Keeps an ordered map of the most recently used virtual ports in general.
+    port_usage: DoublePriorityQueue<u16, Instant>,
+}
+
 /// Non thread-safe inner logic for UDP port pool.
 #[cfg(test)]
 mod tests {
@@ -287,20 +303,4 @@ mod tests {
             Some(peers[PORTS_PER_IP])
         );
     }
-}
-
-#[derive(Debug, Default)]
-struct UdpPortPoolInner {
-    /// Remaining ports in the pool.
-    queue: VecDeque<u16>,
-    /// The port assigned by peer IP/port. This is used to look up an existing virtual port
-    /// for an incoming UDP datagram.
-    port_by_peer_addr: HashMap<SocketAddr, u16>,
-    /// The socket address assigned to a peer IP/port. This is used to send a UDP datagram to
-    /// the real peer address, given the virtual port.
-    peer_addr_by_port: HashMap<u16, SocketAddr>,
-    /// Keeps an ordered map of the most recently used virtual ports by a peer (client) IP.
-    peer_port_usage: HashMap<IpAddr, DoublePriorityQueue<u16, Instant>>,
-    /// Keeps an ordered map of the most recently used virtual ports in general.
-    port_usage: DoublePriorityQueue<u16, Instant>,
 }

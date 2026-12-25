@@ -93,10 +93,12 @@ to a real VPN peer, privileged network configuration, or production secrets.
   where that branch is used) triggers one release: GitHub-generated notes are
   posted on the pull request and included in the GitHub release; the crate,
   platform binaries, and Docker image are published.
-- The scheduled Cargo update workflow targets `fork/develop` nightly, and the
-  weekly promotion workflow merges `fork/develop` into `fork/main`. Both use
-  the `AUTOMATION_TOKEN` repository secret so their pull requests trigger CI
-  and release workflows. The token needs contents and pull-request write access;
+- The scheduled Cargo update workflow targets `fork/develop` nightly and uses
+  the built-in `GITHUB_TOKEN`; it runs checks before creating its pull request.
+  Pull requests created with this token do not trigger other workflows. The
+  weekly promotion workflow merges `fork/develop` into `fork/main` and uses the
+  `AUTOMATION_TOKEN` repository secret so its pull request triggers CI and
+  release workflows. That token needs contents and pull-request write access;
   repository auto-merge and the required branch rules must also be enabled.
 - The weekly promotion PR title reflects the highest SemVer impact from its
   Conventional Commit history: breaking change, `feat`, then `fix`, otherwise
